@@ -10,4 +10,9 @@ export default defineConfig({
     server: { entry: "server" },
   },
   ...(preset ? { nitro: { preset } } : {}),
+  vite: {
+    server: {
+      allowedHosts: [".trycloudflare.com"],
+    },
+  },
 });
