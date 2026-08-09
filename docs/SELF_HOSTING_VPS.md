@@ -114,3 +114,23 @@ bash scripts/smoke.sh http://186.240.150.241
 
 إذا فشل `build:vps` فسيتوقف السكربت ويعرض خطأ البناء الحقيقي دون حذف الإصدار
 المثبت أو محاولة تشغيل ملف غير موجود.
+
+### `readiness` يعيد 503 و`login page` يعيد 307
+
+هاتان الحالتان تظهران بعد نجاح التشغيل (التطبيق يعمل فعلًا):
+
+- **307 على `/login`** — سلوك طبيعي: المسار يضيف `?redirect=/` تلقائيًا.
+  فحص Smoke صار يتبع التحويلات (`curl -L`) فلن يفشل بعد الآن.
+- **503 على `/api/v1/health/ready`** — أحد الأنظمة الحرجة (قاعدة البيانات أو
+  الفوترة) غير متاح، وغالبًا لأن `SUPABASE_URL` أو `SUPABASE_SERVICE_ROLE_KEY`
+  غير مضبوطين في `/srv/nova-tv/.env.production`.
+
+للتشخيص:
+
+```bash
+curl -s http://186.240.150.241/api/v1/health/ready | head -c 1000
+grep -E '^(SUPABASE_URL|SUPABASE_SERVICE_ROLE_KEY)=' /srv/nova-tv/.env.production
+systemctl restart nova-tv
+```
+
+سكربت Smoke يطبع الآن تفاصيل الجاهزية تلقائيًا عند الفشل ليُظهر النظام المتعطل.
