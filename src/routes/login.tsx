@@ -43,7 +43,19 @@ function LoginPage() {
       const { error: signErr } = await supabase.auth.signInWithPassword({ email, password });
       if (signErr) throw new Error("بيانات الدخول غير صحيحة");
       const fp = getDeviceFingerprint();
-      await finalize({ data: fp });
+      try {
+        await finalize({ data: fp });
+      } catch (first: any) {
+        const msg = String(first?.message || "");
+        // A stale/expired access token can be attached right after sign-in on
+        // slow clients: force a refresh once, then retry the finalize call.
+        if (/unauthorized/i.test(msg)) {
+          await supabase.auth.refreshSession().catch(() => {});
+          await finalize({ data: fp });
+        } else {
+          throw first;
+        }
+      }
       router.navigate({ to: redirect || "/", replace: true });
     } catch (e: any) {
       // Sign out to clear an invalid partial session
@@ -52,10 +64,13 @@ function LoginPage() {
       setError(
         message.includes("Missing Supabase environment variable")
           ? "إعدادات الخدمة غير مكتملة. تواصل مع الإدارة."
-          : message || "تعذّر تسجيل الدخول",
+          : /unauthorized/i.test(message)
+            ? "تعذّر التحقق من الجلسة على الخادم — إعدادات الاتصال بقاعدة البيانات غير مطابقة. تواصل مع الإدارة."
+            : message || "تعذّر تسجيل الدخول",
       );
     } finally {
       setBusy(false);
+
     }
   }
 
