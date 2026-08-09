@@ -30,8 +30,21 @@ sudo NOVA_HOST=186.240.150.241 bash scripts/vps-install.sh
 
 ## 3) النشر
 
+إذا كان الكود موجودًا على نفس الـVPS في `/opt/nova-src` (الطريقة الموصى بها لأول نشر):
+
 ```bash
-bun run build:vps                 # على جهازك أو داخل CI
+cd /opt/nova-src
+bun install --frozen-lockfile
+bun run deploy:vps
+```
+
+هذا الأمر يبني حزمة Node، ويتأكد من وجود `.output/server/index.mjs`، ثم يثبتها
+ويشغّل الخدمة. لا تستخدم SSH/rsync إلى نفس السيرفر، ولذلك لن يطلب كلمة مرور root.
+
+للنشر من جهاز آخر أو من CI فقط:
+
+```bash
+bun run build:vps
 PROD_HOST=root@186.240.150.241 bash scripts/deploy.sh production
 ```
 
@@ -85,3 +98,19 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api/v1/health/li
    البناء الافتراضي (`bun run build`) يستهدف Cloudflare ولا يُنتج `.output/server/index.mjs`.
 2. **`.env.production` ناقص** — الخدمة تتوقف فورًا؛ املأ `SUPABASE_*` و`SESSION_SECRET` و`XTREAM_*`.
 3. **الخدمة متوقفة** — `systemctl restart nova-tv`.
+
+### خطأ `.output: No such file or directory`
+
+هذا يعني أن البناء لم ينجح أو أن أمر النشر البعيد استُخدم من داخل السيرفر نفسه.
+نفّذ من `/opt/nova-src`:
+
+```bash
+systemctl stop nova-tv                 # يوقف حلقة إعادة التشغيل القديمة
+git pull
+bun install --frozen-lockfile
+bun run deploy:vps
+bash scripts/smoke.sh http://186.240.150.241
+```
+
+إذا فشل `build:vps` فسيتوقف السكربت ويعرض خطأ البناء الحقيقي دون حذف الإصدار
+المثبت أو محاولة تشغيل ملف غير موجود.
