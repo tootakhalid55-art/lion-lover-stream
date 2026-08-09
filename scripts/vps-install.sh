@@ -18,9 +18,16 @@ RELAY_PORT="${RELAY_PORT:-8787}"
 echo "==> Installing system packages"
 apt-get update -y
 apt-get install -y --no-install-recommends ca-certificates curl nginx ffmpeg rsync unzip
-if ! command -v node >/dev/null || [ "$(node -v | cut -c2-3)" -lt 20 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if ! command -v node >/dev/null || [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "==> Installing Node.js 22 (required for native WebSocket support)"
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
+fi
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "ERROR: Node.js 22+ is required; found $(node --version)" >&2
+  exit 1
 fi
 if ! command -v bun >/dev/null; then
   echo "==> Installing Bun"

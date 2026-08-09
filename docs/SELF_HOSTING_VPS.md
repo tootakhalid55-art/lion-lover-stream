@@ -17,7 +17,7 @@ git clone <repo> /opt/nova-src && cd /opt/nova-src
 sudo NOVA_HOST=186.240.150.241 bash scripts/vps-install.sh
 ```
 
-السكربت يثبّت Node 20 + nginx + ffmpeg، ينشئ خدمتَي systemd
+السكربت يثبّت Node 22+ + nginx + ffmpeg، ينشئ خدمتَي systemd
 (`nova-tv`, `nova-relay`)، ويهيّئ nginx مع كاش قصير لمقاطع HLS.
 اطبع رمز الـ relay الظاهر في نهاية التنفيذ واحتفظ به.
 
@@ -134,3 +134,18 @@ systemctl restart nova-tv
 ```
 
 سكربت Smoke يطبع الآن تفاصيل الجاهزية تلقائيًا عند الفشل ليُظهر النظام المتعطل.
+
+### `Node.js detected but native WebSocket not found`
+
+إصدار عميل قاعدة البيانات المستخدم يتطلب WebSocket الأصلي المتوفر في Node.js 22+.
+حدّث Node ثم أعد بناء التطبيق لأن إعادة تشغيل الخدمة وحدها لا تكفي:
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+apt-get install -y nodejs
+node --version                         # يجب أن تكون v22 أو أحدث
+cd /opt/nova-src
+bun install --frozen-lockfile
+bun run deploy:vps
+bash scripts/smoke.sh http://186.240.150.241
+```
