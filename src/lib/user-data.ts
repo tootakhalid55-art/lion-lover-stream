@@ -145,6 +145,8 @@ export function parseId(id: string): { kind: Kind; rawId: string } | null {
 export function detailPath(id: string): string {
   const p = parseId(id);
   if (!p) return "/";
+  // Live channels have no details page — open the player directly.
+  if (p.kind === "live") return `/watch/live/${p.rawId}`;
   return `/${p.kind}/${p.rawId}`;
 }
 
