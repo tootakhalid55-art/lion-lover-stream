@@ -31,7 +31,7 @@ sudo NOVA_HOST=186.240.150.241 bash scripts/vps-install.sh
 ## 3) النشر
 
 ```bash
-bun run build                 # على جهازك أو داخل CI
+bun run build:vps                 # على جهازك أو داخل CI
 PROD_HOST=root@186.240.150.241 bash scripts/deploy.sh production
 ```
 

@@ -29,7 +29,7 @@ jobs:
       - name: Security scan (deps)
         run: bun audit --production || true
       - name: Build
-        run: bun run build
+        run: bun run build:vps
       - uses: actions/upload-artifact@v4
         with:
           name: build-${{ github.sha }}
