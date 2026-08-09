@@ -1,6 +1,6 @@
 # Nova TV — البث والاستضافة من سيرفرك الخاص
 
-الهدف: تشغيل التطبيق بالكامل على سيرفرك (`162.35.173.60`) **و** تمرير كل
+الهدف: تشغيل التطبيق بالكامل على سيرفرك (`186.240.150.241`) **و** تمرير كل
 حركة الفيديو عبره، بحيث لا يتصل متصفح المستخدم بمزوّد Xtream إطلاقًا.
 
 ```text
@@ -14,7 +14,7 @@
 
 ```bash
 git clone <repo> /opt/nova-src && cd /opt/nova-src
-sudo NOVA_HOST=162.35.173.60 bash scripts/vps-install.sh
+sudo NOVA_HOST=186.240.150.241 bash scripts/vps-install.sh
 ```
 
 السكربت يثبّت Node 20 + nginx + ffmpeg، ينشئ خدمتَي systemd
@@ -32,7 +32,7 @@ sudo NOVA_HOST=162.35.173.60 bash scripts/vps-install.sh
 
 ```bash
 bun run build                 # على جهازك أو داخل CI
-PROD_HOST=root@162.35.173.60 bash scripts/deploy.sh production
+PROD_HOST=root@186.240.150.241 bash scripts/deploy.sh production
 ```
 
 `.github/workflows/ci.yml` ينفّذ هذا تلقائيًا عند كل `push` على `main`.
@@ -58,12 +58,12 @@ sudo NOVA_HOST=tv.example.com NOVA_TLS=1 bash scripts/vps-install.sh
 ```
 
 شهادة Let's Encrypt لا تُصدر لعنوان IP، لذا استخدم دومينًا موجّهًا إلى
-`162.35.173.60` قبل تفعيل TLS.
+`186.240.150.241` قبل تفعيل TLS.
 
 ## 6) التحقق
 
 ```bash
-curl -fsS http://162.35.173.60/healthz
-bash scripts/smoke.sh http://162.35.173.60
+curl -fsS http://186.240.150.241/healthz
+bash scripts/smoke.sh http://186.240.150.241
 journalctl -u nova-tv -u nova-relay -f
 ```
