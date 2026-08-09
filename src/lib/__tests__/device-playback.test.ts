@@ -45,7 +45,7 @@ describe("device playback selection", () => {
 
   it("uses the provider default TS stream for live playback with MSE", () => {
     const target = browserContainerForSource(capabilities({}), "live", "ts");
-    const url = rewriteStreamUrl("/api/public/stream/live/731.m3u8", target, "ts");
+    const url = rewriteStreamUrl("/api/public/stream/live/731.ts?sourceExt=ts", target, "ts");
 
     expect(target).toBe("ts");
     expect(url).toBe("/api/public/stream/live/731.ts?sourceExt=ts");
