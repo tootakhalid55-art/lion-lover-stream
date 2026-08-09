@@ -60,6 +60,14 @@ export function PosterCard({ poster, eager, rowId }: { poster: Poster; eager?: b
 
   const topBadges = poster.badges?.filter((b) => b === "NEW" || b === "TOP10") ?? [];
   const techBadges = poster.badges?.filter((b) => b === "HDR" || b === "DOLBY_VISION" || b === "DOLBY_ATMOS") ?? [];
+  const isLive = poster.id.startsWith("live:");
+  const fallbackLabel = poster.title
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
 
   return (
     <Link
@@ -81,14 +89,24 @@ export function PosterCard({ poster, eager, rowId }: { poster: Poster; eager?: b
         {!visible && <div className="absolute inset-0 skeleton rounded-2xl" />}
         {visible && (
           <div className={`absolute inset-0 bg-gradient-to-br ${poster.gradient} motion-safe:animate-fade-in`}>
+            {isLive && (
+              <div className="absolute inset-0 grid place-items-center px-5 pb-14" aria-hidden>
+                <span className="max-w-full truncate text-3xl font-black text-foreground/20">
+                  {fallbackLabel || "TV"}
+                </span>
+              </div>
+            )}
             {poster.imageUrl && (
               <img
                 src={poster.imageUrl}
                 alt=""
                 aria-hidden
-                loading="lazy"
+                loading={eager ? "eager" : "lazy"}
+                fetchPriority={eager ? "high" : "auto"}
                 decoding="async"
-                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                className={`absolute inset-0 h-full w-full transition-[transform,opacity] duration-700 group-hover:scale-105 ${
+                  isLive ? "object-contain p-5 pb-16" : "object-cover"
+                }`}
                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
               />
             )}
