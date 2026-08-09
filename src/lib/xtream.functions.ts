@@ -44,6 +44,20 @@ function toNumber(v: unknown, d = 0): number {
   return Number.isFinite(n) ? n : d;
 }
 
+/**
+ * Channel/poster artwork is frequently served over plain http, which browsers
+ * block on an https page. Route those through our same-origin image proxy.
+ */
+function safeImage(url: string | undefined | null): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("http://")) return `/api/public/img?u=${encodeURIComponent(trimmed)}`;
+  if (trimmed.startsWith("https://")) return trimmed;
+  return undefined;
+}
+
+
 function vodToPoster(v: import("./xtream.server").XtreamVod): Poster {
   const rating = toNumber(v.rating);
   return {

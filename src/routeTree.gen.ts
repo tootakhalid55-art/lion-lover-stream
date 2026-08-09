@@ -49,6 +49,7 @@ import { Route as ApiV1OpenapiRouteImport } from './routes/api.v1.openapi'
 import { Route as ApiV1LicensesRouteImport } from './routes/api.v1.licenses'
 import { Route as ApiV1InvoicesRouteImport } from './routes/api.v1.invoices'
 import { Route as ApiV1DocsRouteImport } from './routes/api.v1.docs'
+import { Route as ApiPublicImgRouteImport } from './routes/api.public.img'
 import { Route as AdminBillingTracesRouteImport } from './routes/admin.billing.traces'
 import { Route as AdminBillingObservabilityRouteImport } from './routes/admin.billing.observability'
 import { Route as ApiV1WebhooksEndpointsRouteImport } from './routes/api.v1.webhooks.endpoints'
@@ -262,6 +263,11 @@ const ApiV1DocsRoute = ApiV1DocsRouteImport.update({
   path: '/api/v1/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicImgRoute = ApiPublicImgRouteImport.update({
+  id: '/api/public/img',
+  path: '/api/public/img',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminBillingTracesRoute = AdminBillingTracesRouteImport.update({
   id: '/traces',
   path: '/traces',
@@ -366,6 +372,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/admin/billing/observability': typeof AdminBillingObservabilityRoute
   '/admin/billing/traces': typeof AdminBillingTracesRoute
+  '/api/public/img': typeof ApiPublicImgRoute
   '/api/v1/docs': typeof ApiV1DocsRoute
   '/api/v1/invoices': typeof ApiV1InvoicesRouteWithChildren
   '/api/v1/licenses': typeof ApiV1LicensesRouteWithChildren
@@ -419,6 +426,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/admin/billing/observability': typeof AdminBillingObservabilityRoute
   '/admin/billing/traces': typeof AdminBillingTracesRoute
+  '/api/public/img': typeof ApiPublicImgRoute
   '/api/v1/docs': typeof ApiV1DocsRoute
   '/api/v1/invoices': typeof ApiV1InvoicesRouteWithChildren
   '/api/v1/licenses': typeof ApiV1LicensesRouteWithChildren
@@ -475,6 +483,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/admin/billing/observability': typeof AdminBillingObservabilityRoute
   '/admin/billing/traces': typeof AdminBillingTracesRoute
+  '/api/public/img': typeof ApiPublicImgRoute
   '/api/v1/docs': typeof ApiV1DocsRoute
   '/api/v1/invoices': typeof ApiV1InvoicesRouteWithChildren
   '/api/v1/licenses': typeof ApiV1LicensesRouteWithChildren
@@ -531,6 +540,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/admin/billing/observability'
     | '/admin/billing/traces'
+    | '/api/public/img'
     | '/api/v1/docs'
     | '/api/v1/invoices'
     | '/api/v1/licenses'
@@ -584,6 +594,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin/billing/observability'
     | '/admin/billing/traces'
+    | '/api/public/img'
     | '/api/v1/docs'
     | '/api/v1/invoices'
     | '/api/v1/licenses'
@@ -639,6 +650,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/admin/billing/observability'
     | '/admin/billing/traces'
+    | '/api/public/img'
     | '/api/v1/docs'
     | '/api/v1/invoices'
     | '/api/v1/licenses'
@@ -673,6 +685,7 @@ export interface RootRouteChildren {
   BrowseKindRoute: typeof BrowseKindRoute
   MovieIdRoute: typeof MovieIdRoute
   SeriesIdRoute: typeof SeriesIdRoute
+  ApiPublicImgRoute: typeof ApiPublicImgRoute
   ApiV1DocsRoute: typeof ApiV1DocsRoute
   ApiV1InvoicesRoute: typeof ApiV1InvoicesRouteWithChildren
   ApiV1LicensesRoute: typeof ApiV1LicensesRouteWithChildren
@@ -973,6 +986,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/img': {
+      id: '/api/public/img'
+      path: '/api/public/img'
+      fullPath: '/api/public/img'
+      preLoaderRoute: typeof ApiPublicImgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/billing/traces': {
       id: '/admin/billing/traces'
       path: '/traces'
@@ -1176,6 +1196,7 @@ const rootRouteChildren: RootRouteChildren = {
   BrowseKindRoute: BrowseKindRoute,
   MovieIdRoute: MovieIdRoute,
   SeriesIdRoute: SeriesIdRoute,
+  ApiPublicImgRoute: ApiPublicImgRoute,
   ApiV1DocsRoute: ApiV1DocsRoute,
   ApiV1InvoicesRoute: ApiV1InvoicesRouteWithChildren,
   ApiV1LicensesRoute: ApiV1LicensesRouteWithChildren,
@@ -1196,3 +1217,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}
