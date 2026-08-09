@@ -8,6 +8,19 @@ ENTRYPOINT="$SOURCE_DIR/.output/server/index.mjs"
 
 cd "$SOURCE_DIR"
 
+if ! command -v bun >/dev/null; then
+  echo "ERROR: Bun is not installed." >&2
+  echo "Install it as root with:" >&2
+  echo "  apt-get update && apt-get install -y curl unzip rsync" >&2
+  echo "  BUN_INSTALL=/usr/local bash -c 'curl -fsSL https://bun.sh/install | bash'" >&2
+  exit 1
+fi
+
+if ! command -v rsync >/dev/null; then
+  echo "ERROR: rsync is not installed. Run: apt-get install -y rsync" >&2
+  exit 1
+fi
+
 echo "==> Building the Node server bundle"
 rm -rf .output
 bun run build:vps

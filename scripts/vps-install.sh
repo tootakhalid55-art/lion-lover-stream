@@ -17,10 +17,18 @@ RELAY_PORT="${RELAY_PORT:-8787}"
 
 echo "==> Installing system packages"
 apt-get update -y
-apt-get install -y --no-install-recommends ca-certificates curl nginx ffmpeg
+apt-get install -y --no-install-recommends ca-certificates curl nginx ffmpeg rsync unzip
 if ! command -v node >/dev/null || [ "$(node -v | cut -c2-3)" -lt 20 ]; then
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
   apt-get install -y nodejs
+fi
+if ! command -v bun >/dev/null; then
+  echo "==> Installing Bun"
+  BUN_INSTALL=/usr/local bash -c 'curl -fsSL https://bun.sh/install | bash'
+fi
+if ! command -v bun >/dev/null; then
+  echo "ERROR: Bun installation failed or /usr/local/bin is not in PATH" >&2
+  exit 1
 fi
 
 echo "==> Preparing $APP_DIR"
@@ -134,7 +142,7 @@ if [ -s "$APP_DIR/.output/server/index.mjs" ]; then
   systemctl start nova-tv.service
 else
   echo "!! Nova TV app was not started because no build is installed yet"
-  echo "!! From the source checkout run: bun run deploy:vps"
+  echo "!! From the source checkout run: bun install --frozen-lockfile && bun run deploy:vps"
 fi
 
 if [ "$NOVA_TLS" = "1" ]; then
