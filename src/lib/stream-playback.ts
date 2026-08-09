@@ -14,13 +14,16 @@ export function serverPlaybackContainerForSource(
   kind: string,
   sourceExt?: string,
 ): ServerPlaybackContainer {
-  if (kind === "live") return "m3u8";
+  // The provider's HLS segment tokens are rejected upstream ("invalid data"),
+  // so live channels play from the raw MPEG-TS endpoint instead.
+  if (kind === "live") return "ts";
   return NATIVE_VIDEO_EXTENSIONS.has(normalizeSourceExtension(sourceExt)) ? "mp4" : "ts";
 }
 
 export function buildServerStreamPath(kind: string, rawId: string, sourceExt?: string): string {
   const id = encodeURIComponent(rawId);
-  if (kind === "live") return `/api/public/stream/live/${id}.m3u8`;
+  if (kind === "live") return `/api/public/stream/live/${id}.ts?sourceExt=ts`;
+
 
   // Preserve the provider's advertised file extension. This was the original
   // working playback path before VOD was forced through synthetic HLS/TS.
