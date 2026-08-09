@@ -65,7 +65,7 @@ function vodToPoster(v: import("./xtream.server").XtreamVod): Poster {
     title: v.name,
     year: v.year || (v.added ? new Date(Number(v.added) * 1000).getFullYear().toString() : ""),
     gradient: pickGradient(v.stream_id),
-    imageUrl: v.stream_icon || undefined,
+    imageUrl: safeImage(v.stream_icon),
     rating: rating > 10 ? rating / 10 : rating || undefined,
     tag: v.container_extension?.toUpperCase(),
   };
@@ -78,7 +78,7 @@ function seriesToPoster(s: import("./xtream.server").XtreamSeries): Poster {
     title: s.name,
     year: s.releaseDate?.slice(0, 4) || "",
     gradient: pickGradient(s.series_id),
-    imageUrl: s.cover || (s.backdrop_path && s.backdrop_path[0]) || undefined,
+    imageUrl: safeImage(s.cover || (s.backdrop_path && s.backdrop_path[0])),
     rating: rating > 10 ? rating / 10 : rating || undefined,
     description: s.plot,
   };
@@ -90,7 +90,7 @@ function liveToPoster(l: import("./xtream.server").XtreamLive): Poster {
     title: l.name,
     year: "LIVE",
     gradient: pickGradient(l.stream_id),
-    imageUrl: l.stream_icon || undefined,
+    imageUrl: safeImage(l.stream_icon),
     tag: "LIVE",
   };
 }
