@@ -21,6 +21,13 @@ if ! command -v rsync >/dev/null; then
   exit 1
 fi
 
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+if [ "$NODE_MAJOR" -lt 22 ]; then
+  echo "ERROR: Node.js 22+ is required for the backend WebSocket transport; found $(node --version 2>/dev/null || echo missing)." >&2
+  echo "Upgrade with: curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && apt-get install -y nodejs" >&2
+  exit 1
+fi
+
 echo "==> Building the Node server bundle"
 rm -rf .output
 bun run build:vps
