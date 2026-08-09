@@ -38,6 +38,7 @@ cat >/etc/systemd/system/nova-tv.service <<EOF
 [Unit]
 Description=Nova TV app
 After=network-online.target
+ConditionPathExists=$APP_DIR/.output/server/index.mjs
 
 [Service]
 Type=simple
@@ -128,7 +129,13 @@ nginx -t && systemctl reload nginx
 
 systemctl daemon-reload
 systemctl enable --now nova-relay.service
-systemctl enable --now nova-tv.service || true
+systemctl enable nova-tv.service
+if [ -s "$APP_DIR/.output/server/index.mjs" ]; then
+  systemctl start nova-tv.service
+else
+  echo "!! Nova TV app was not started because no build is installed yet"
+  echo "!! From the source checkout run: bun run deploy:vps"
+fi
 
 if [ "$NOVA_TLS" = "1" ]; then
   apt-get install -y certbot python3-certbot-nginx
@@ -141,4 +148,5 @@ echo "==> Done."
 echo "    App     : http://$NOVA_HOST"
 echo "    Relay   : http://127.0.0.1:$RELAY_PORT  (register in /admin/vpn)"
 echo "    Token   : $RELAY_TOKEN"
-echo "    Upload build artifacts with: bash scripts/deploy.sh production"
+echo "    Deploy from this VPS with: bun run deploy:vps"
+echo "    Deploy from CI/workstation with: bash scripts/deploy.sh production"

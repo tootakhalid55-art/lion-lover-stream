@@ -18,6 +18,12 @@ case "$TARGET" in
 esac
 
 echo "==> Deploying to $TARGET ($HOST)"
+if [ ! -s .output/server/index.mjs ]; then
+  echo "ERROR: .output/server/index.mjs is missing." >&2
+  echo "Run 'bun run build:vps' successfully before remote deployment." >&2
+  echo "When deploying from the VPS itself, run 'bun run deploy:vps' instead." >&2
+  exit 1
+fi
 rsync -az --delete .output/ "$HOST:/srv/nova-tv/.output/"
-ssh "$HOST" 'sudo systemctl restart nova-tv.service'
+ssh "$HOST" 'set -e; test -s /srv/nova-tv/.output/server/index.mjs; sudo systemctl reset-failed nova-tv.service || true; sudo systemctl restart nova-tv.service'
 echo "==> Deploy done"
