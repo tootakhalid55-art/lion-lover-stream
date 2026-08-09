@@ -1,0 +1,69 @@
+# Nova TV — البث والاستضافة من سيرفرك الخاص
+
+الهدف: تشغيل التطبيق بالكامل على سيرفرك (`162.35.173.60`) **و** تمرير كل
+حركة الفيديو عبره، بحيث لا يتصل متصفح المستخدم بمزوّد Xtream إطلاقًا.
+
+```text
+المتصفح ──443/80──► nginx (سيرفرك) ──► Nova TV (node :3000)
+                                   └──► nova-relay (:8787) ──► مزوّد Xtream
+```
+
+## 1) التثبيت لمرة واحدة
+
+على السيرفر (Ubuntu 22.04+، كـ root):
+
+```bash
+git clone <repo> /opt/nova-src && cd /opt/nova-src
+sudo NOVA_HOST=162.35.173.60 bash scripts/vps-install.sh
+```
+
+السكربت يثبّت Node 20 + nginx + ffmpeg، ينشئ خدمتَي systemd
+(`nova-tv`, `nova-relay`)، ويهيّئ nginx مع كاش قصير لمقاطع HLS.
+اطبع رمز الـ relay الظاهر في نهاية التنفيذ واحتفظ به.
+
+## 2) الإعدادات
+
+عبّئ `/srv/nova-tv/.env.production` (نسخة من `.env.example`):
+`SUPABASE_*`, `SESSION_SECRET`, `XTREAM_SERVER_URL`,
+`XTREAM_DEFAULT_USERNAME`, `XTREAM_DEFAULT_PASSWORD`.
+ثم: `systemctl restart nova-tv`.
+
+## 3) النشر
+
+```bash
+bun run build                 # على جهازك أو داخل CI
+PROD_HOST=root@162.35.173.60 bash scripts/deploy.sh production
+```
+
+`.github/workflows/ci.yml` ينفّذ هذا تلقائيًا عند كل `push` على `main`.
+
+## 4) تفعيل التمرير عبر سيرفرك
+
+من لوحة الإدارة → **تجاوز الحجب** (`/admin/vpn`) أضف:
+
+| الحقل   | القيمة                  |
+| ------- | ----------------------- |
+| الاسم   | Main VPS                |
+| الرابط  | `http://127.0.0.1:8787` |
+| الرمز   | الرمز المطبوع من السكربت |
+| الأولوية| `1`                     |
+
+اضغط **فحص** — إذا ظهر IP سيرفرك فكل البث صار يخرج من سيرفرك.
+عند تعطّل السيرفر يعود التطبيق تلقائيًا للاتصال المباشر دون انقطاع.
+
+## 5) TLS (اختياري، يتطلب دومين)
+
+```bash
+sudo NOVA_HOST=tv.example.com NOVA_TLS=1 bash scripts/vps-install.sh
+```
+
+شهادة Let's Encrypt لا تُصدر لعنوان IP، لذا استخدم دومينًا موجّهًا إلى
+`162.35.173.60` قبل تفعيل TLS.
+
+## 6) التحقق
+
+```bash
+curl -fsS http://162.35.173.60/healthz
+bash scripts/smoke.sh http://162.35.173.60
+journalctl -u nova-tv -u nova-relay -f
+```
