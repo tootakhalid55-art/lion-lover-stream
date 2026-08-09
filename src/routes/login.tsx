@@ -40,8 +40,23 @@ function LoginPage() {
     setError(null); setBusy(true);
     try {
       const email = usernameToEmail(username);
-      const { error: signErr } = await supabase.auth.signInWithPassword({ email, password });
-      if (signErr) throw new Error("بيانات الدخول غير صحيحة");
+      // Clear any stale VPS/browser session before authenticating. Otherwise the
+      // global server-function middleware can attach the previous access token
+      // to the first request made immediately after sign-in.
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      const { data: signData, error: signErr } = await supabase.auth.signInWithPassword({ email, password });
+      if (signErr || !signData.session) throw new Error("بيانات الدخول غير صحيحة");
+
+      // Persist the exact session returned by this login and have the auth
+      // service validate it before invoking an authenticated server function.
+      const { error: sessionErr } = await supabase.auth.setSession({
+        access_token: signData.session.access_token,
+        refresh_token: signData.session.refresh_token,
+      });
+      if (sessionErr) throw new Error("تعذّر إنشاء جلسة دخول صالحة");
+      const { data: verified, error: verifyErr } = await supabase.auth.getUser(signData.session.access_token);
+      if (verifyErr || !verified.user) throw new Error("تعذّر التحقق من جلسة الدخول");
+
       const fp = getDeviceFingerprint();
       try {
         await finalize({ data: fp });
@@ -50,7 +65,12 @@ function LoginPage() {
         // A stale/expired access token can be attached right after sign-in on
         // slow clients: force a refresh once, then retry the finalize call.
         if (/unauthorized/i.test(msg)) {
-          await supabase.auth.refreshSession().catch(() => {});
+          const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+          if (refreshErr || !refreshed.session) throw first;
+          await supabase.auth.setSession({
+            access_token: refreshed.session.access_token,
+            refresh_token: refreshed.session.refresh_token,
+          });
           await finalize({ data: fp });
         } else {
           throw first;
