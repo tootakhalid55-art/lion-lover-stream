@@ -10,7 +10,8 @@
     "start": "vite preview",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "build:vps": "NITRO_PRESET=node-server vite build"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

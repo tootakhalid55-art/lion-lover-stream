@@ -31,7 +31,7 @@ sudo NOVA_HOST=186.240.150.241 bash scripts/vps-install.sh
 ## 3) النشر
 
 ```bash
-bun run build                 # على جهازك أو داخل CI
+bun run build:vps                 # على جهازك أو داخل CI
 PROD_HOST=root@186.240.150.241 bash scripts/deploy.sh production
 ```
 
@@ -67,3 +67,21 @@ curl -fsS http://186.240.150.241/healthz
 bash scripts/smoke.sh http://186.240.150.241
 journalctl -u nova-tv -u nova-relay -f
 ```
+
+## استكشاف الأخطاء: كل الفحوصات ترجع 502
+
+502 يعني أن nginx يعمل لكن التطبيق على المنفذ 3000 غير مُشغّل. تحقق بالترتيب:
+
+```bash
+systemctl status nova-tv --no-pager
+journalctl -u nova-tv -n 80 --no-pager
+ls -l /srv/nova-tv/.output/server/index.mjs   # يجب أن يكون موجودًا
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api/v1/health/live
+```
+
+الأسباب الشائعة:
+
+1. **لم يُرفع البناء بعد** — نفّذ `bun run build:vps` ثم `bash scripts/deploy.sh production`.
+   البناء الافتراضي (`bun run build`) يستهدف Cloudflare ولا يُنتج `.output/server/index.mjs`.
+2. **`.env.production` ناقص** — الخدمة تتوقف فورًا؛ املأ `SUPABASE_*` و`SESSION_SECRET` و`XTREAM_*`.
+3. **الخدمة متوقفة** — `systemctl restart nova-tv`.
