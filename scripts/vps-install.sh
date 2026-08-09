@@ -5,7 +5,7 @@
 # puts nginx in front of both. All video traffic then egresses from THIS
 # machine only (the browser never talks to the Xtream provider directly).
 #
-#   sudo NOVA_HOST=162.35.173.60 bash scripts/vps-install.sh
+#   sudo NOVA_HOST=186.240.150.241 bash scripts/vps-install.sh
 #   sudo NOVA_HOST=tv.example.com NOVA_TLS=1 bash scripts/vps-install.sh
 set -euo pipefail
 
