@@ -58,12 +58,12 @@ sudo NOVA_HOST=tv.example.com NOVA_TLS=1 bash scripts/vps-install.sh
 ```
 
 شهادة Let's Encrypt لا تُصدر لعنوان IP، لذا استخدم دومينًا موجّهًا إلى
-`162.35.173.60` قبل تفعيل TLS.
+`186.240.150.241` قبل تفعيل TLS.
 
 ## 6) التحقق
 
 ```bash
-curl -fsS http://162.35.173.60/healthz
-bash scripts/smoke.sh http://162.35.173.60
+curl -fsS http://186.240.150.241/healthz
+bash scripts/smoke.sh http://186.240.150.241
 journalctl -u nova-tv -u nova-relay -f
 ```
