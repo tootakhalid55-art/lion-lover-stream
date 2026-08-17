@@ -65,3 +65,39 @@ describe("HLS proxy rewriting", () => {
     expect(rewritten).not.toContain("demo-pass");
   });
 });
+
+describe("multi-source manifest rewriting", () => {
+  it("omits the source parameter for the default source", () => {
+    const manifest = ["#EXTM3U", "#EXTINF:6,", "731_41.ts"].join("\n");
+
+    expect(rewriteHlsManifest(manifest, options)).not.toContain("src=");
+    expect(rewriteHlsManifest(manifest, { ...options, sourceId: "default" })).not.toContain("src=");
+  });
+
+  it("carries the source onto every rewritten segment", () => {
+    const manifest = [
+      "#EXTM3U",
+      '#EXT-X-KEY:METHOD=AES-128,URI="keys/731.key"',
+      "#EXTINF:6,",
+      "731_41.ts",
+      "#EXTINF:6,",
+      "731_42.ts",
+    ].join("\n");
+
+    const rewritten = rewriteHlsManifest(manifest, { ...options, sourceId: "hd-plus" });
+
+    // Two segments plus the key URI must all name the provider, otherwise the
+    // player would fetch chunks from the wrong upstream mid-stream.
+    expect(rewritten.match(/src=hd-plus/g)).toHaveLength(3);
+    expect(rewritten).not.toContain("demo-pass");
+  });
+
+  it("carries the source onto the fallback URL when the path is unextractable", () => {
+    const manifest = ["#EXTM3U", "#EXTINF:6,", "https://elsewhere.example/opaque.ts"].join("\n");
+
+    const rewritten = rewriteHlsManifest(manifest, { ...options, sourceId: "hd-plus" });
+
+    expect(rewritten).toContain("src=hd-plus");
+    expect(rewritten).not.toContain("upstreamPath=");
+  });
+});

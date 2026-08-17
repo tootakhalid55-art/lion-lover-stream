@@ -1,3 +1,5 @@
+import { DEFAULT_SOURCE_ID } from "./media-id";
+
 export type ServerPlaybackContainer = "m3u8" | "ts" | "mp4";
 
 const NATIVE_VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov"]);
@@ -20,14 +22,28 @@ export function serverPlaybackContainerForSource(
   return NATIVE_VIDEO_EXTENSIONS.has(normalizeSourceExtension(sourceExt)) ? "mp4" : "ts";
 }
 
-export function buildServerStreamPath(kind: string, rawId: string, sourceExt?: string): string {
+/**
+ * The proxy needs to know which provider to pull from. The default source is
+ * left implicit so its URLs stay byte-identical to the single-source ones.
+ */
+function sourceParam(sourceId?: string): string {
+  return !sourceId || sourceId === DEFAULT_SOURCE_ID ? "" : `&src=${encodeURIComponent(sourceId)}`;
+}
+
+export function buildServerStreamPath(
+  kind: string,
+  rawId: string,
+  sourceExt?: string,
+  sourceId?: string,
+): string {
   const id = encodeURIComponent(rawId);
-  if (kind === "live") return `/api/public/stream/live/${id}.ts?sourceExt=ts`;
+  const src = sourceParam(sourceId);
+  if (kind === "live") return `/api/public/stream/live/${id}.ts?sourceExt=ts${src}`;
 
 
   // Preserve the provider's advertised file extension. This was the original
   // working playback path before VOD was forced through synthetic HLS/TS.
   const mediaKind = kind === "series" ? "series" : "movie";
   const normalizedExt = normalizeSourceExtension(sourceExt);
-  return `/api/public/stream/${mediaKind}/${id}.${normalizedExt}?sourceExt=${encodeURIComponent(normalizedExt)}`;
+  return `/api/public/stream/${mediaKind}/${id}.${normalizedExt}?sourceExt=${encodeURIComponent(normalizedExt)}${src}`;
 }

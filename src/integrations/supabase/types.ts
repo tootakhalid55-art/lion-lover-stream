@@ -425,6 +425,7 @@ export type Database = {
           rtmps_stream_key: string | null
           rtmps_url: string | null
           source_ext: string | null
+          source_id: string
           srt_url: string | null
           status: string
           title: string | null
@@ -446,6 +447,7 @@ export type Database = {
           rtmps_stream_key?: string | null
           rtmps_url?: string | null
           source_ext?: string | null
+          source_id?: string
           srt_url?: string | null
           status?: string
           title?: string | null
@@ -467,6 +469,7 @@ export type Database = {
           rtmps_stream_key?: string | null
           rtmps_url?: string | null
           source_ext?: string | null
+          source_id?: string
           srt_url?: string | null
           status?: string
           title?: string | null
@@ -3695,6 +3698,65 @@ export type Database = {
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      xtream_sources: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          id: string
+          last_checked_at: string | null
+          last_error: string | null
+          last_status: string
+          name: string
+          password: string
+          priority: number
+          server_url: string
+          slug: string
+          updated_at: string
+          username: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          last_checked_at?: string | null
+          last_error?: string | null
+          last_status?: string
+          name: string
+          password: string
+          priority?: number
+          server_url: string
+          slug: string
+          updated_at?: string
+          username: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          last_checked_at?: string | null
+          last_error?: string | null
+          last_status?: string
+          name?: string
+          password?: string
+          priority?: number
+          server_url?: string
+          slug?: string
+          updated_at?: string
+          username?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "xtream_sources_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]

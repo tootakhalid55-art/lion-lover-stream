@@ -32,27 +32,47 @@ export const Route = createFileRoute("/api/public/cf-stream/restreamer")({
         if (!authorize(request)) return new Response("Unauthorized", { status: 401 });
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { getDefaultCreds, buildStreamUrl } = await import("@/lib/xtream.server");
+        const { buildStreamUrl } = await import("@/lib/xtream.server");
+        const { getSource } = await import("@/lib/xtream-sources.server");
 
         const { data, error } = await supabaseAdmin
           .from("cf_stream_assets")
-          .select("id, xtream_id, title, rtmps_url, rtmps_stream_key, srt_url, status")
+          .select("id, source_id, xtream_id, title, rtmps_url, rtmps_stream_key, srt_url, status")
           .eq("kind", "live")
           .eq("enabled", true)
           .not("rtmps_url", "is", null);
         if (error) return new Response(error.message, { status: 500 });
 
-        const creds = getDefaultCreds();
-        const channels = (data ?? []).map((r: any) => ({
-          id: r.id,
-          xtreamId: r.xtream_id,
-          title: r.title,
-          sourceUrl: buildStreamUrl(creds, "live", r.xtream_id, "ts"),
-          rtmpsUrl: r.rtmps_url,
-          rtmpsStreamKey: r.rtmps_stream_key,
-          srtUrl: r.srt_url,
-          status: r.status,
-        }));
+        // Each asset pulls from the provider it was ingested from. Assets
+        // whose source has since been removed or disabled are dropped rather
+        // than restreamed from the wrong provider.
+        const rows = (data ?? []) as any[];
+        const sourceIds = [...new Set(rows.map((r) => String(r.source_id ?? "default")))];
+        const credsBySource = new Map(
+          await Promise.all(
+            sourceIds.map(async (id) => [id, (await getSource(id))?.creds ?? null] as const),
+          ),
+        );
+
+        const channels = rows.flatMap((r: any) => {
+          const sourceId = String(r.source_id ?? "default");
+          const creds = credsBySource.get(sourceId);
+          if (!creds) {
+            console.warn(`[cf-restreamer] skipping ${r.xtream_id}: source "${sourceId}" unavailable`);
+            return [];
+          }
+          return [{
+            id: r.id,
+            sourceId,
+            xtreamId: r.xtream_id,
+            title: r.title,
+            sourceUrl: buildStreamUrl(creds, "live", r.xtream_id, "ts"),
+            rtmpsUrl: r.rtmps_url,
+            rtmpsStreamKey: r.rtmps_stream_key,
+            srtUrl: r.srt_url,
+            status: r.status,
+          }];
+        });
 
         return new Response(JSON.stringify({ channels, generatedAt: new Date().toISOString() }), {
           headers: { "content-type": "application/json", "cache-control": "no-store" },

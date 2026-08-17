@@ -77,11 +77,13 @@ export const listCfAssets = createServerFn({ method: "GET" })
 /** Provision a Cloudflare Live Input for an Xtream live channel. */
 export const provisionCfLive = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { xtreamId: string; title?: string }) => d)
+  .validator((d: { xtreamId: string; title?: string; sourceId?: string }) => d)
   .handler(async ({ data, context }) => {
     await assertCapability(context, "canManageSystem");
     const { getCfConfig, provisionLiveInput, liveInputPlaybackHls } = await import("./cloudflare-stream.server");
     const { writeAudit } = await import("./audit.server");
+    const { resolveAdminSource } = await import("./xtream-sources.server");
+    const { sourceId } = await resolveAdminSource(data.sourceId);
     const cfg = getCfConfig();
     const db = await admin();
 
@@ -93,6 +95,7 @@ export const provisionCfLive = createServerFn({ method: "POST" })
 
     const row = {
       kind: "live",
+      source_id: sourceId,
       xtream_id: data.xtreamId,
       title: data.title ?? null,
       live_input_id: input.uid,
@@ -107,7 +110,7 @@ export const provisionCfLive = createServerFn({ method: "POST" })
     };
     const { data: saved, error } = await db
       .from("cf_stream_assets")
-      .upsert(row as never, { onConflict: "kind,xtream_id" })
+      .upsert(row as never, { onConflict: "kind,source_id,xtream_id" })
       .select("id")
       .single();
     if (error) throw new Error(error.message);
@@ -129,17 +132,19 @@ export const provisionCfLive = createServerFn({ method: "POST" })
 /** Ask Cloudflare to pull and transcode an Xtream VOD title. */
 export const ingestCfVod = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { kind: "movie" | "series"; xtreamId: string; title?: string; ext?: string }) => d)
+  .validator((d: { kind: "movie" | "series"; xtreamId: string; title?: string; ext?: string; sourceId?: string }) => d)
   .handler(async ({ data, context }) => {
     await assertCapability(context, "canManageSystem");
     const { getCfConfig, ingestVodFromUrl, hlsUrlFor, dashUrlFor } = await import("./cloudflare-stream.server");
-    const { getDefaultCreds, buildStreamUrl } = await import("./xtream.server");
+    const { buildStreamUrl } = await import("./xtream.server");
+    const { resolveAdminSource } = await import("./xtream-sources.server");
     const { writeAudit } = await import("./audit.server");
     const cfg = getCfConfig();
     const db = await admin();
 
+    const { sourceId, creds } = await resolveAdminSource(data.sourceId);
     const ext = (data.ext || "mp4").replace(/[^a-z0-9]/gi, "").toLowerCase() || "mp4";
-    const sourceUrl = buildStreamUrl(getDefaultCreds(), data.kind, data.xtreamId, ext);
+    const sourceUrl = buildStreamUrl(creds, data.kind, data.xtreamId, ext);
 
     let video;
     try {
@@ -153,6 +158,7 @@ export const ingestCfVod = createServerFn({ method: "POST" })
       await db.from("cf_stream_assets").upsert(
         {
           kind: data.kind,
+          source_id: sourceId,
           xtream_id: data.xtreamId,
           title: data.title ?? null,
           source_ext: ext,
@@ -160,7 +166,7 @@ export const ingestCfVod = createServerFn({ method: "POST" })
           error_message: message,
           created_by: context.userId,
         } as never,
-        { onConflict: "kind,xtream_id" },
+        { onConflict: "kind,source_id,xtream_id" },
       );
       throw new Error(message);
     }
@@ -170,6 +176,7 @@ export const ingestCfVod = createServerFn({ method: "POST" })
       .upsert(
         {
           kind: data.kind,
+          source_id: sourceId,
           xtream_id: data.xtreamId,
           title: data.title ?? null,
           cf_uid: video.uid,
@@ -180,7 +187,7 @@ export const ingestCfVod = createServerFn({ method: "POST" })
           error_message: null,
           created_by: context.userId,
         } as never,
-        { onConflict: "kind,xtream_id" },
+        { onConflict: "kind,source_id,xtream_id" },
       )
       .select("id")
       .single();

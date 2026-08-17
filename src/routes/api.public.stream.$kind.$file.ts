@@ -5,6 +5,7 @@
  */
 import { createFileRoute } from "@tanstack/react-router";
 import { rewriteHlsManifest } from "@/lib/hls-proxy";
+import { DEFAULT_SOURCE_ID, isValidSourceId } from "@/lib/media-id";
 import { fetchXtreamMedia, safeDirectSourceUrl } from "@/lib/xtream-media.server";
 
 const STREAM_PROXY_VERSION = "direct-source-v1";
@@ -187,8 +188,12 @@ async function syntheticVodManifest(
   id: string,
   sourceExt: string,
   candidates: string[],
+  sourceId: string,
 ): Promise<string> {
-  const segment = `/api/public/stream/${kind}/${encodeURIComponent(id)}.ts?sourceExt=${encodeURIComponent(sourceExt)}`;
+  // Every generated segment points back at this proxy, so it must name the
+  // provider the bytes come from.
+  const src = sourceId === DEFAULT_SOURCE_ID ? "" : `&src=${encodeURIComponent(sourceId)}`;
+  const segment = `/api/public/stream/${kind}/${encodeURIComponent(id)}.ts?sourceExt=${encodeURIComponent(sourceExt)}${src}`;
   const totalBytes = await detectContentLength(candidates);
   if (!totalBytes) {
     return [
@@ -255,9 +260,15 @@ async function proxy(request: Request, kind: "movie" | "series" | "live", fileNa
   const upstreamPath = normalizeUpstreamPath(rawUpstreamPath);
   if (rawUpstreamPath && !upstreamPath) return new Response("Bad upstream path", { status: 400 });
 
-  const { creds, isOverride } = await resolveCreds();
-  const accountLabel = isOverride ? "user-override" : "default";
-  const scope = isOverride ? `u:${creds.username}` : "default";
+  // `src` names the provider this media belongs to. Absent means the default
+  // source, which is what every pre-registry URL looks like.
+  const requestedSource = requestUrl.searchParams.get("src");
+  if (requestedSource && !isValidSourceId(requestedSource)) {
+    return new Response("Bad source", { status: 400 });
+  }
+
+  const { creds, isOverride, scope, sourceId } = await resolveCreds(requestedSource ?? undefined);
+  const accountLabel = isOverride ? "user-override" : `src:${sourceId}`;
   const directSources: string[] = [];
   try {
     const { cached, TTL } = await import("@/lib/xtream-cache.server");
@@ -307,6 +318,7 @@ async function proxy(request: Request, kind: "movie" | "series" | "live", fileNa
             manifestUrl: candidate,
             username: creds.username,
             password: creds.password,
+            sourceId,
           }), {
             status: 200,
             headers: {
@@ -330,6 +342,7 @@ async function proxy(request: Request, kind: "movie" | "series" | "live", fileNa
         id,
         sourceExt,
         withDirectSources(buildStreamCandidates(creds, kind, id, sourceExt)),
+        sourceId,
       );
       return new Response(manifest, {
         status: 200,

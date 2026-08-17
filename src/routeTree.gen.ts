@@ -26,6 +26,7 @@ import { Route as BrowseKindRouteImport } from './routes/browse.$kind'
 import { Route as AdminVpnRouteImport } from './routes/admin.vpn'
 import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as AdminSystemRouteImport } from './routes/admin.system'
+import { Route as AdminSourcesRouteImport } from './routes/admin.sources'
 import { Route as AdminSessionsRouteImport } from './routes/admin.sessions'
 import { Route as AdminSecurityRouteImport } from './routes/admin.security'
 import { Route as AdminResellersRouteImport } from './routes/admin.resellers'
@@ -146,6 +147,11 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
 const AdminSystemRoute = AdminSystemRouteImport.update({
   id: '/system',
   path: '/system',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSourcesRoute = AdminSourcesRouteImport.update({
+  id: '/sources',
+  path: '/sources',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminSessionsRoute = AdminSessionsRouteImport.update({
@@ -363,6 +369,7 @@ export interface FileRoutesByFullPath {
   '/admin/resellers': typeof AdminResellersRoute
   '/admin/security': typeof AdminSecurityRoute
   '/admin/sessions': typeof AdminSessionsRoute
+  '/admin/sources': typeof AdminSourcesRoute
   '/admin/system': typeof AdminSystemRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/vpn': typeof AdminVpnRoute
@@ -417,6 +424,7 @@ export interface FileRoutesByTo {
   '/admin/resellers': typeof AdminResellersRoute
   '/admin/security': typeof AdminSecurityRoute
   '/admin/sessions': typeof AdminSessionsRoute
+  '/admin/sources': typeof AdminSourcesRoute
   '/admin/system': typeof AdminSystemRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/vpn': typeof AdminVpnRoute
@@ -474,6 +482,7 @@ export interface FileRoutesById {
   '/admin/resellers': typeof AdminResellersRoute
   '/admin/security': typeof AdminSecurityRoute
   '/admin/sessions': typeof AdminSessionsRoute
+  '/admin/sources': typeof AdminSourcesRoute
   '/admin/system': typeof AdminSystemRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/vpn': typeof AdminVpnRoute
@@ -531,6 +540,7 @@ export interface FileRouteTypes {
     | '/admin/resellers'
     | '/admin/security'
     | '/admin/sessions'
+    | '/admin/sources'
     | '/admin/system'
     | '/admin/users'
     | '/admin/vpn'
@@ -585,6 +595,7 @@ export interface FileRouteTypes {
     | '/admin/resellers'
     | '/admin/security'
     | '/admin/sessions'
+    | '/admin/sources'
     | '/admin/system'
     | '/admin/users'
     | '/admin/vpn'
@@ -641,6 +652,7 @@ export interface FileRouteTypes {
     | '/admin/resellers'
     | '/admin/security'
     | '/admin/sessions'
+    | '/admin/sources'
     | '/admin/system'
     | '/admin/users'
     | '/admin/vpn'
@@ -823,6 +835,13 @@ declare module '@tanstack/react-router' {
       path: '/system'
       fullPath: '/admin/system'
       preLoaderRoute: typeof AdminSystemRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/sources': {
+      id: '/admin/sources'
+      path: '/sources'
+      fullPath: '/admin/sources'
+      preLoaderRoute: typeof AdminSourcesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/sessions': {
@@ -1129,6 +1148,7 @@ interface AdminRouteChildren {
   AdminResellersRoute: typeof AdminResellersRoute
   AdminSecurityRoute: typeof AdminSecurityRoute
   AdminSessionsRoute: typeof AdminSessionsRoute
+  AdminSourcesRoute: typeof AdminSourcesRoute
   AdminSystemRoute: typeof AdminSystemRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminVpnRoute: typeof AdminVpnRoute
@@ -1150,6 +1170,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminResellersRoute: AdminResellersRoute,
   AdminSecurityRoute: AdminSecurityRoute,
   AdminSessionsRoute: AdminSessionsRoute,
+  AdminSourcesRoute: AdminSourcesRoute,
   AdminSystemRoute: AdminSystemRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminVpnRoute: AdminVpnRoute,
