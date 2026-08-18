@@ -75,6 +75,7 @@ function AdminLayout() {
               { to: "/admin/audit", label: "التدقيق", icon: ListChecks },
               { to: "/admin/bulk", label: "جماعي", icon: Wand2 },
               { to: "/admin/notifications", label: "الإشعارات", icon: Bell },
+              { to: "/admin/sources", label: "مصادر البث", icon: Server },
               { to: "/admin/cdn", label: "التوزيع CDN", icon: Cloud },
               { to: "/admin/vpn", label: "تجاوز الحجب", icon: Globe2 },
 

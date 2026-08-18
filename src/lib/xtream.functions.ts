@@ -6,6 +6,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { Hero, HomeFeed, Notification, Poster } from "@/services/api/types";
 import { buildServerStreamPath, normalizeSourceExtension } from "@/lib/stream-playback";
+import { formatMediaId, parseMediaId, parseMediaIdOfKind } from "@/lib/media-id";
+import type { ResolvedSource } from "@/lib/xtream-session.server";
 
 async function logServerFunctionError(
   functionName: string,
@@ -58,10 +60,10 @@ function safeImage(url: string | undefined | null): string | undefined {
 }
 
 
-function vodToPoster(v: import("./xtream.server").XtreamVod): Poster {
+function vodToPoster(v: import("./xtream.server").XtreamVod, sourceId: string): Poster {
   const rating = toNumber(v.rating);
   return {
-    id: `movie:${v.stream_id}`,
+    id: formatMediaId("movie", sourceId, v.stream_id),
     title: v.name,
     year: v.year || (v.added ? new Date(Number(v.added) * 1000).getFullYear().toString() : ""),
     gradient: pickGradient(v.stream_id),
@@ -71,10 +73,10 @@ function vodToPoster(v: import("./xtream.server").XtreamVod): Poster {
   };
 }
 
-function seriesToPoster(s: import("./xtream.server").XtreamSeries): Poster {
+function seriesToPoster(s: import("./xtream.server").XtreamSeries, sourceId: string): Poster {
   const rating = toNumber(s.rating);
   return {
-    id: `series:${s.series_id}`,
+    id: formatMediaId("series", sourceId, s.series_id),
     title: s.name,
     year: s.releaseDate?.slice(0, 4) || "",
     gradient: pickGradient(s.series_id),
@@ -84,9 +86,9 @@ function seriesToPoster(s: import("./xtream.server").XtreamSeries): Poster {
   };
 }
 
-function liveToPoster(l: import("./xtream.server").XtreamLive): Poster {
+function liveToPoster(l: import("./xtream.server").XtreamLive, sourceId: string): Poster {
   return {
-    id: `live:${l.stream_id}`,
+    id: formatMediaId("live", sourceId, l.stream_id),
     title: l.name,
     year: "LIVE",
     gradient: pickGradient(l.stream_id),
@@ -95,30 +97,107 @@ function liveToPoster(l: import("./xtream.server").XtreamLive): Poster {
   };
 }
 
+// ─── Multi-source fan-out ────────────────────────────────────────────────
+
+/**
+ * Run a per-source loader across every source the viewer can see and
+ * concatenate the results.
+ *
+ * Failures are isolated deliberately: with several providers configured, one
+ * expired account or unreachable panel would otherwise blank the whole home
+ * screen. A dead source contributes nothing and logs; the rest still render.
+ */
+async function fanOut<T>(
+  label: string,
+  loader: (source: ResolvedSource) => Promise<T[]>,
+): Promise<{ source: ResolvedSource; items: T[] }[]> {
+  const { resolveAllSources } = await import("./xtream-session.server");
+  const sources = await resolveAllSources();
+
+  const settled = await Promise.allSettled(sources.map((source) => loader(source)));
+
+  const out: { source: ResolvedSource; items: T[] }[] = [];
+  settled.forEach((result, i) => {
+    const source = sources[i];
+    if (result.status === "fulfilled") {
+      out.push({ source, items: result.value });
+    } else {
+      const reason = result.reason;
+      console.warn(
+        `[xtream:${label}] source "${source.sourceId}" failed: ${reason instanceof Error ? reason.message : String(reason)}`,
+      );
+    }
+  });
+
+  // Every source failing is a real outage, not a partial one — surface it
+  // rather than rendering a convincingly empty catalogue.
+  if (!out.length && sources.length) {
+    throw new Error("تعذّر الوصول إلى أي مصدر بث. تحقّق من إعدادات المصادر.");
+  }
+  return out;
+}
+
+/** Fan out and flatten, tagging each item with the source it came from. */
+async function collect<T, R>(
+  label: string,
+  loader: (source: ResolvedSource) => Promise<T[]>,
+  map: (item: T, sourceId: string) => R,
+): Promise<R[]> {
+  const groups = await fanOut(label, loader);
+  return groups.flatMap(({ source, items }) => items.map((item) => map(item, source.sourceId)));
+}
+
+/** Flatten while keeping each item's source id attached. */
+function tagged<T>(groups: { source: ResolvedSource; items: T[] }[]): { item: T; sourceId: string }[] {
+  return groups.flatMap(({ source, items }) => items.map((item) => ({ item, sourceId: source.sourceId })));
+}
+
+/**
+ * Take items round-robin across sources. Straight concatenation would fill a
+ * 24-slot row entirely from whichever provider sorts first, hiding the others.
+ */
+function interleave<T>(groups: T[][], limit: number): T[] {
+  const out: T[] = [];
+  for (let depth = 0; out.length < limit; depth++) {
+    let advanced = false;
+    for (const group of groups) {
+      if (depth >= group.length) continue;
+      out.push(group[depth]);
+      advanced = true;
+      if (out.length === limit) return out;
+    }
+    if (!advanced) break;
+  }
+  return out;
+}
+
 // ─── Server functions ────────────────────────────────────────────────────
 
 export const getHomeFeed = createServerFn({ method: "GET" }).handler(async (): Promise<HomeFeed> => {
   const { xtream } = await import("./xtream.server");
-  const { resolveCreds } = await import("./xtream-session.server");
   const { cached, TTL } = await import("./xtream-cache.server");
   try {
-    const { creds, isOverride } = await resolveCreds();
-    const scope = isOverride ? `u:${creds.username}` : "default";
-    const [movies, series, live] = await Promise.all([
-      cached(`${scope}:vod`, TTL.lists, () => xtream.getVodStreams(creds)),
-      cached(`${scope}:series`, TTL.lists, () => xtream.getSeriesList(creds)),
-      cached(`${scope}:live`, TTL.lists, () => xtream.getLiveStreams(creds)),
+    const [movieGroups, seriesGroups, liveGroups] = await Promise.all([
+      fanOut("home:vod", (s) => cached(`${s.scope}:vod`, TTL.lists, () => xtream.getVodStreams(s.creds))),
+      fanOut("home:series", (s) => cached(`${s.scope}:series`, TTL.lists, () => xtream.getSeriesList(s.creds))),
+      fanOut("home:live", (s) => cached(`${s.scope}:live`, TTL.lists, () => xtream.getLiveStreams(s.creds))),
     ]);
 
-    const recentMovies = [...movies]
-      .sort((a, b) => toNumber(b.added) - toNumber(a.added))
+    // "Recently added" is a global judgement, so movies and series rank on the
+    // provider timestamps across all sources rather than per source.
+    const recentMovies = tagged(movieGroups)
+      .sort((a, b) => toNumber(b.item.added) - toNumber(a.item.added))
       .slice(0, 24)
-      .map(vodToPoster);
-    const recentSeries = [...series]
-      .sort((a, b) => toNumber(b.last_modified) - toNumber(a.last_modified))
+      .map(({ item, sourceId }) => vodToPoster(item, sourceId));
+    const recentSeries = tagged(seriesGroups)
+      .sort((a, b) => toNumber(b.item.last_modified) - toNumber(a.item.last_modified))
       .slice(0, 24)
-      .map(seriesToPoster);
-    const topLive = live.slice(0, 24).map(liveToPoster);
+      .map(({ item, sourceId }) => seriesToPoster(item, sourceId));
+    // Live channels carry no comparable timestamp, so give each source a turn.
+    const topLive = interleave(
+      liveGroups.map(({ source, items }) => items.map((l) => liveToPoster(l, source.sourceId))),
+      24,
+    );
 
     const heroPool = [...recentMovies.slice(0, 3), ...recentSeries.slice(0, 3)];
     const heroes: Hero[] = heroPool.slice(0, 5).map((p, i): Hero => ({
@@ -151,13 +230,14 @@ export const getHomeFeed = createServerFn({ method: "GET" }).handler(async (): P
 
 export const getMovies = createServerFn({ method: "GET" }).handler(async (): Promise<Poster[]> => {
   const { xtream } = await import("./xtream.server");
-  const { resolveCreds } = await import("./xtream-session.server");
   const { cached, TTL } = await import("./xtream-cache.server");
   try {
-    const { creds, isOverride } = await resolveCreds();
-    const scope = isOverride ? `u:${creds.username}` : "default";
-    const list = await cached(`${scope}:vod`, TTL.lists, () => xtream.getVodStreams(creds));
-    return list.slice(0, 200).map(vodToPoster);
+    const posters = await collect(
+      "movies",
+      (s) => cached(`${s.scope}:vod`, TTL.lists, () => xtream.getVodStreams(s.creds)),
+      vodToPoster,
+    );
+    return posters.slice(0, 200);
   } catch (err) {
     await logServerFunctionError("getMovies", 130, err);
     throw err;
@@ -166,13 +246,14 @@ export const getMovies = createServerFn({ method: "GET" }).handler(async (): Pro
 
 export const getSeries = createServerFn({ method: "GET" }).handler(async (): Promise<Poster[]> => {
   const { xtream } = await import("./xtream.server");
-  const { resolveCreds } = await import("./xtream-session.server");
   const { cached, TTL } = await import("./xtream-cache.server");
   try {
-    const { creds, isOverride } = await resolveCreds();
-    const scope = isOverride ? `u:${creds.username}` : "default";
-    const list = await cached(`${scope}:series`, TTL.lists, () => xtream.getSeriesList(creds));
-    return list.slice(0, 200).map(seriesToPoster);
+    const posters = await collect(
+      "series",
+      (s) => cached(`${s.scope}:series`, TTL.lists, () => xtream.getSeriesList(s.creds)),
+      seriesToPoster,
+    );
+    return posters.slice(0, 200);
   } catch (err) {
     await logServerFunctionError("getSeries", 144, err);
     throw err;
@@ -181,13 +262,15 @@ export const getSeries = createServerFn({ method: "GET" }).handler(async (): Pro
 
 export const getLive = createServerFn({ method: "GET" }).handler(async (): Promise<Poster[]> => {
   const { xtream } = await import("./xtream.server");
-  const { resolveCreds } = await import("./xtream-session.server");
   const { cached, TTL } = await import("./xtream-cache.server");
   try {
-    const { creds, isOverride } = await resolveCreds();
-    const scope = isOverride ? `u:${creds.username}` : "default";
-    const list = await cached(`${scope}:live`, TTL.lists, () => xtream.getLiveStreams(creds));
-    return list.slice(0, 200).map(liveToPoster);
+    const groups = await fanOut("live", (s) =>
+      cached(`${s.scope}:live`, TTL.lists, () => xtream.getLiveStreams(s.creds)),
+    );
+    return interleave(
+      groups.map(({ source, items }) => items.map((l) => liveToPoster(l, source.sourceId))),
+      200,
+    );
   } catch (err) {
     await logServerFunctionError("getLive", 158, err);
     throw err;
@@ -203,11 +286,33 @@ export const getHealth = createServerFn({ method: "GET" }).handler(async (): Pro
   try {
     const { healthCheck } = await import("./xtream.server");
     const { cached, TTL } = await import("./xtream-cache.server");
-    const r = await cached("health", TTL.health, healthCheck);
+    const { listEnabledSources } = await import("./xtream-sources.server");
+
+    const sources = await listEnabledSources();
+    if (!sources.length) {
+      return { ok: false, latencyMs: 0, message: "لا يوجد أي مصدر بث مُهيّأ." };
+    }
+
+    const results = await Promise.all(
+      sources.map((s) =>
+        cached(`health:${s.id}`, TTL.health, () => healthCheck(s.creds.serverUrl)),
+      ),
+    );
+
+    // The catalogue still renders while any one provider answers, so overall
+    // health is "at least one up" — with a note when the rest are down.
+    const up = results.filter((r) => r.ok);
+    const latencyMs = Math.min(...results.map((r) => r.latencyMs));
+    if (!up.length) {
+      return { ok: false, latencyMs, message: "الخادم غير متاح حالياً. جارٍ إعادة المحاولة…" };
+    }
     return {
-      ok: r.ok,
-      latencyMs: r.latencyMs,
-      message: r.ok ? undefined : "الخادم غير متاح حالياً. جارٍ إعادة المحاولة…",
+      ok: true,
+      latencyMs,
+      message:
+        up.length < results.length
+          ? `${results.length - up.length} من ${results.length} مصادر غير متاحة حالياً.`
+          : undefined,
     };
   } catch (err) {
     await logServerFunctionError("getHealth", 164, err);
@@ -222,29 +327,44 @@ export const searchAll = createServerFn({ method: "POST" })
     const q = data.query.trim().toLowerCase();
     if (!q) return [];
     const { xtream } = await import("./xtream.server");
-    const { resolveCreds } = await import("./xtream-session.server");
     const { cached, TTL } = await import("./xtream-cache.server");
+    const matches = (name: string) => name.toLowerCase().includes(q);
     try {
-      const { creds, isOverride } = await resolveCreds();
-      const scope = isOverride ? `u:${creds.username}` : "default";
       const results: Poster[] = [];
+      // Each cap applies across all sources combined, so a provider with a
+      // huge library cannot crowd the others out of the result list.
       if (data.scope !== "series") {
-        const movies = await cached(`${scope}:vod`, TTL.lists, () => xtream.getVodStreams(creds));
-        results.push(
-          ...movies.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 20).map(vodToPoster),
+        const movies = await collect(
+          "search:vod",
+          async (s) =>
+            (await cached(`${s.scope}:vod`, TTL.lists, () => xtream.getVodStreams(s.creds))).filter((m) =>
+              matches(m.name),
+            ),
+          vodToPoster,
         );
+        results.push(...movies.slice(0, 20));
       }
       if (data.scope !== "movies") {
-        const series = await cached(`${scope}:series`, TTL.lists, () => xtream.getSeriesList(creds));
-        results.push(
-          ...series.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 20).map(seriesToPoster),
+        const series = await collect(
+          "search:series",
+          async (s) =>
+            (await cached(`${s.scope}:series`, TTL.lists, () => xtream.getSeriesList(s.creds))).filter((x) =>
+              matches(x.name),
+            ),
+          seriesToPoster,
         );
+        results.push(...series.slice(0, 20));
       }
       if (data.scope === "all") {
-        const live = await cached(`${scope}:live`, TTL.lists, () => xtream.getLiveStreams(creds));
-        results.push(
-          ...live.filter((l) => l.name.toLowerCase().includes(q)).slice(0, 10).map(liveToPoster),
+        const live = await collect(
+          "search:live",
+          async (s) =>
+            (await cached(`${s.scope}:live`, TTL.lists, () => xtream.getLiveStreams(s.creds))).filter((l) =>
+              matches(l.name),
+            ),
+          liveToPoster,
         );
+        results.push(...live.slice(0, 10));
       }
       return results.slice(0, 30);
     } catch (err) {
@@ -266,8 +386,9 @@ export const resolveStream = createServerFn({ method: "POST" })
     subtitleLanguages: string[];
   }> => {
     try {
-      const [kind, rawId] = data.id.split(":");
-      if (!kind || !rawId) throw new Error("Invalid stream id");
+      const parsed = parseMediaId(data.id);
+      if (!parsed) throw new Error("Invalid stream id");
+      const { kind, sourceId, streamId: rawId } = parsed;
 
       // Prefer a Cloudflare Stream delivery when this title has a ready asset.
       try {
@@ -278,6 +399,7 @@ export const resolveStream = createServerFn({ method: "POST" })
             .from("cf_stream_assets")
             .select("playback_hls, status, enabled")
             .eq("kind", kind)
+            .eq("source_id", sourceId)
             .eq("xtream_id", rawId)
             .maybeSingle();
           const a = asset as { playback_hls: string | null; status: string; enabled: boolean } | null;
@@ -298,7 +420,7 @@ export const resolveStream = createServerFn({ method: "POST" })
       // Fallback: the application's own server proxy — provider HLS for live
       // channels, native MP4 for compatible VOD, and MPEG-TS otherwise.
       const sourceExt = normalizeSourceExtension(data.ext);
-      const proxyPath = buildServerStreamPath(kind, rawId, sourceExt);
+      const proxyPath = buildServerStreamPath(kind, rawId, sourceExt, sourceId);
       return {
         manifestUrl: proxyPath,
         protocol: "hls",
@@ -403,15 +525,14 @@ export interface MovieDetail {
 export const getMovieDetail = createServerFn({ method: "POST" })
   .validator((d: { id: string }) => d)
   .handler(async ({ data }): Promise<MovieDetail | null> => {
-    const [kind, raw] = data.id.split(":");
-    if (kind !== "movie" || !raw) return null;
+    const parsed = parseMediaIdOfKind(data.id, "movie");
+    if (!parsed) return null;
     const { xtream } = await import("./xtream.server");
     const { resolveCreds } = await import("./xtream-session.server");
     const { cached, TTL } = await import("./xtream-cache.server");
     try {
-      const { creds, isOverride } = await resolveCreds();
-      const scope = isOverride ? `u:${creds.username}` : "default";
-      const streamId = Number(raw);
+      const { creds, scope } = await resolveCreds(parsed.sourceId);
+      const streamId = Number(parsed.streamId);
       const [info, list] = await Promise.all([
         cached(`${scope}:vod-info:${streamId}`, TTL.lists, () => xtream.getVodInfo(creds, streamId)),
         cached(`${scope}:vod`, TTL.lists, () => xtream.getVodStreams(creds)),
@@ -473,15 +594,14 @@ export interface SeriesDetail {
 export const getSeriesDetail = createServerFn({ method: "POST" })
   .validator((d: { id: string }) => d)
   .handler(async ({ data }): Promise<SeriesDetail | null> => {
-    const [kind, raw] = data.id.split(":");
-    if (kind !== "series" || !raw) return null;
+    const parsed = parseMediaIdOfKind(data.id, "series");
+    if (!parsed) return null;
     const { xtream } = await import("./xtream.server");
     const { resolveCreds } = await import("./xtream-session.server");
     const { cached, TTL } = await import("./xtream-cache.server");
     try {
-      const { creds, isOverride } = await resolveCreds();
-      const scope = isOverride ? `u:${creds.username}` : "default";
-      const seriesId = Number(raw);
+      const { creds, scope } = await resolveCreds(parsed.sourceId);
+      const seriesId = Number(parsed.streamId);
       const [info, list] = await Promise.all([
         cached(`${scope}:series-info:${seriesId}`, TTL.lists, () => xtream.getSeriesInfo(creds, seriesId)),
         cached(`${scope}:series`, TTL.lists, () => xtream.getSeriesList(creds)),
@@ -501,7 +621,8 @@ export const getSeriesDetail = createServerFn({ method: "POST" })
           const info = (ep.info ?? {}) as Record<string, unknown>;
           const epId = String(ep.id ?? "");
           return {
-            id: `series:${epId}`,
+            // Episodes are played through the same source as their series.
+            id: formatMediaId("series", parsed.sourceId, epId),
             title: str(ep.title) || `الحلقة ${str(ep.episode_num) ?? ""}`,
             season,
             episode: Number(ep.episode_num ?? 0),
@@ -537,17 +658,16 @@ export const getSeriesDetail = createServerFn({ method: "POST" })
 export const getLiveChannel = createServerFn({ method: "POST" })
   .validator((d: { id: string }) => d)
   .handler(async ({ data }): Promise<Poster | null> => {
-    const [kind, raw] = data.id.split(":");
-    if (kind !== "live" || !raw) return null;
+    const parsed = parseMediaIdOfKind(data.id, "live");
+    if (!parsed) return null;
     const { xtream } = await import("./xtream.server");
     const { resolveCreds } = await import("./xtream-session.server");
     const { cached, TTL } = await import("./xtream-cache.server");
     try {
-      const { creds, isOverride } = await resolveCreds();
-      const scope = isOverride ? `u:${creds.username}` : "default";
+      const { creds, scope, sourceId } = await resolveCreds(parsed.sourceId);
       const list = await cached(`${scope}:live`, TTL.lists, () => xtream.getLiveStreams(creds));
-      const item = list.find((l) => l.stream_id === Number(raw));
-      return item ? liveToPoster(item) : null;
+      const item = list.find((l) => l.stream_id === Number(parsed.streamId));
+      return item ? liveToPoster(item, sourceId) : null;
     } catch (err) {
       await logServerFunctionError("getLiveChannel", 465, err);
       throw err;

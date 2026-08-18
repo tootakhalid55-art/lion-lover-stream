@@ -41,3 +41,29 @@ describe("server playback routing", () => {
     expect(normalizeSourceExtension("../MP4?token=bad")).toBe("mp4tokenbad");
   });
 });
+
+describe("multi-source stream paths", () => {
+  it("leaves the default source implicit so pre-registry URLs are unchanged", () => {
+    expect(buildServerStreamPath("movie", "731", "mp4", "default")).toBe(
+      "/api/public/stream/movie/731.mp4?sourceExt=mp4",
+    );
+    expect(buildServerStreamPath("live", "731", "ts", "default")).toBe(
+      "/api/public/stream/live/731.ts?sourceExt=ts",
+    );
+  });
+
+  it("names a registry source on VOD and live paths alike", () => {
+    expect(buildServerStreamPath("movie", "731", "mp4", "hd-plus")).toBe(
+      "/api/public/stream/movie/731.mp4?sourceExt=mp4&src=hd-plus",
+    );
+    expect(buildServerStreamPath("live", "42", "ts", "hd-plus")).toBe(
+      "/api/public/stream/live/42.ts?sourceExt=ts&src=hd-plus",
+    );
+  });
+
+  it("keeps distinct sources on distinct URLs for the same stream id", () => {
+    const a = buildServerStreamPath("movie", "5", "mp4", "provider-a");
+    const b = buildServerStreamPath("movie", "5", "mp4", "provider-b");
+    expect(a).not.toBe(b);
+  });
+});

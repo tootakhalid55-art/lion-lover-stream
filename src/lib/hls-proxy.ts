@@ -1,3 +1,5 @@
+import { DEFAULT_SOURCE_ID } from "./media-id";
+
 export interface HlsProxyRewriteOptions {
   kind: "movie" | "series" | "live";
   streamId: string;
@@ -5,6 +7,18 @@ export interface HlsProxyRewriteOptions {
   manifestUrl: string;
   username: string;
   password: string;
+  /**
+   * Provider this manifest came from. Segment URLs must name it too, or the
+   * player would fetch chunks from the default source instead. Omitted means
+   * the default source, matching the pre-registry URL shape.
+   */
+  sourceId?: string;
+}
+
+function sourceParams(options: HlsProxyRewriteOptions): Record<string, string> {
+  return !options.sourceId || options.sourceId === DEFAULT_SOURCE_ID
+    ? {}
+    : { src: options.sourceId };
 }
 
 function decodePathPart(value: string): string | null {
@@ -39,7 +53,7 @@ function extensionForPath(path: string): string {
 }
 
 function fallbackProxyUrl(options: HlsProxyRewriteOptions): string {
-  const query = new URLSearchParams({ sourceExt: options.sourceExt });
+  const query = new URLSearchParams({ sourceExt: options.sourceExt, ...sourceParams(options) });
   return `/api/public/stream/${options.kind}/${encodeURIComponent(options.streamId)}.ts?${query}`;
 }
 
@@ -52,6 +66,7 @@ function rewriteUri(rawUri: string, options: HlsProxyRewriteOptions): string {
     const query = new URLSearchParams({
       sourceExt: options.sourceExt,
       upstreamPath,
+      ...sourceParams(options),
     });
     return `/api/public/stream/${options.kind}/${encodeURIComponent(options.streamId)}.${extensionForPath(upstreamPath)}?${query}`;
   } catch {

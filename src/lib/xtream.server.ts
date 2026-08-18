@@ -123,11 +123,17 @@ export async function callApi<T = unknown>(
   }
 }
 
-/** Lightweight health check with short timeout. Never throws. */
-export async function healthCheck(): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
+/**
+ * Lightweight health check with short timeout. Never throws.
+ * Pass a server URL to probe one registry source; omit it to probe the
+ * env-configured provider.
+ */
+export async function healthCheck(
+  serverUrlOverride?: string,
+): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
   const start = Date.now();
   try {
-    const serverUrl = process.env.XTREAM_SERVER_URL?.replace(/\/+$/, "");
+    const serverUrl = (serverUrlOverride ?? process.env.XTREAM_SERVER_URL)?.replace(/\/+$/, "");
     if (!serverUrl) return { ok: false, latencyMs: 0, error: "server-not-configured" };
     // Some Xtream upstreams reject HEAD with 403/405. Use a short GET to the
     // player_api endpoint (without credentials) — any HTTP response < 500
